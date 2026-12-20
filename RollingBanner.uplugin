@@ -1,0 +1,11 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "1.0.0",
+  "FriendlyName": "Rolling Banner",
+  "Description": "Blueprint-friendly UMG rolling banner with two alternating image slots.",
+  "Category": "UI",
+  "CreatedBy": "Rolling Banner Utility",
+  "CanContainContent": false,
+  "Modules": [{ "Name": "RollingBanner", "Type": "Runtime", "LoadingPhase": "Default" }]
+}
