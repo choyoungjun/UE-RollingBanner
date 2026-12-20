@@ -8,6 +8,20 @@
 class UTexture2D;
 class SRollingBanner;
 
+UENUM(BlueprintType)
+enum class ERollingBannerTransition : uint8
+{
+    Fade,
+    SlideLeft,
+    SlideRight,
+    SlideUp,
+    SlideDown,
+    ZoomIn,
+    ZoomOut,
+    FlipHorizontal,
+    Random
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FRollingBannerChanged, int32, BannerIndex);
 
 /** Two persistent image slots. Only the hidden slot receives the next texture. */
@@ -30,6 +44,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rolling Banner", meta = (ClampMin = "0", Units = "s"))
     float TransitionDuration = 0.6f;
 
+    /** Direction describes image movement. Changes apply to the next transition. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rolling Banner")
+    ERollingBannerTransition TransitionEffect = ERollingBannerTransition::Fade;
+
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rolling Banner")
     bool bAutoPlay = true;
 
@@ -47,6 +65,13 @@ public:
 
     UFUNCTION(BlueprintCallable, Category = "Rolling Banner")
     void SetTiming(float InDisplayDuration, float InTransitionDuration);
+
+    /** Does not interrupt the current transition. Random chooses once per transition. */
+    UFUNCTION(BlueprintCallable, Category = "Rolling Banner")
+    void SetTransitionEffect(ERollingBannerTransition InEffect) { TransitionEffect = InEffect; }
+
+    UFUNCTION(BlueprintPure, Category = "Rolling Banner")
+    ERollingBannerTransition GetActiveTransitionEffect() const { return ActiveTransitionEffect; }
 
     UFUNCTION(BlueprintCallable, Category = "Rolling Banner")
     void Play();
@@ -92,6 +117,7 @@ protected:
 private:
     friend class SRollingBanner;
     friend class FRollingBannerPlaybackTest;
+    friend class FRollingBannerEffectsTest;
 
     void EnsureInitialized();
     void ResetPlayback();
@@ -112,6 +138,7 @@ private:
     float HoldElapsed = 0.0f;
     float FadeElapsed = 0.0f;
     float TopOpacity = 0.0f;
+    ERollingBannerTransition ActiveTransitionEffect = ERollingBannerTransition::Fade;
     bool bCurrentIsTop = false;
     bool bTransitioning = false;
     bool bPlaying = false;

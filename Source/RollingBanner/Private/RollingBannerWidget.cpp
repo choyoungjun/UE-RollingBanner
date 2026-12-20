@@ -1,6 +1,7 @@
 #include "RollingBannerWidget.h"
 
 #include "Engine/Texture2D.h"
+#include "RollingBannerTransition.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/SOverlay.h"
@@ -15,23 +16,34 @@ public:
     {
         Owner = InOwner;
         SetCanTick(true);
+        SetClipping(EWidgetClipping::ClipToBoundsAlways);
         ChildSlot
         [
             SNew(SOverlay)
+            .Clipping(EWidgetClipping::ClipToBoundsAlways)
             + SOverlay::Slot()
             [ SAssignNew(BottomImage, SImage).Image(&InOwner->BottomBrush) ]
             + SOverlay::Slot()
             [ SAssignNew(TopImage, SImage).Image(&InOwner->TopBrush) ]
         ];
+        BottomImage->SetRenderTransformPivot(FVector2D(0.5, 0.5));
+        TopImage->SetRenderTransformPivot(FVector2D(0.5, 0.5));
         ApplyVisuals();
     }
 
     virtual void Tick(const FGeometry& AllottedGeometry, double CurrentTime, float DeltaTime) override
     {
         SCompoundWidget::Tick(AllottedGeometry, CurrentTime, DeltaTime);
+        const FVector2D NewSize = AllottedGeometry.GetLocalSize();
+        const bool bResized = !NewSize.Equals(AllottedSize);
+        AllottedSize = NewSize;
         if (URollingBannerWidget* Widget = Owner.Get(); Widget && !Widget->IsDesignTime())
         {
             Widget->TickPlayback(DeltaTime);
+        }
+        if (bResized)
+        {
+            ApplyVisuals();
         }
     }
 
@@ -41,13 +53,30 @@ public:
         {
             BottomImage->SetImage(&Widget->BottomBrush);
             TopImage->SetImage(&Widget->TopBrush);
-            BottomImage->SetColorAndOpacity(FLinearColor(1, 1, 1, Widget->CurrentIndex == INDEX_NONE ? 0.0f : 1.0f - Widget->TopOpacity));
-            TopImage->SetColorAndOpacity(FLinearColor(1, 1, 1, Widget->TopOpacity));
+            FRollingBannerTransitionVisual Visual;
+            Visual.Outgoing.Opacity = Widget->CurrentIndex == INDEX_NONE ? 0.0f : 1.0f;
+            Visual.Incoming.Opacity = 0.0f;
+            if (Widget->bTransitioning)
+            {
+                const float Progress = Widget->bCurrentIsTop ? 1.0f - Widget->TopOpacity : Widget->TopOpacity;
+                Visual = EvaluateBannerTransition(Widget->ActiveTransitionEffect, Progress);
+            }
+            ApplyLayer(BottomImage, Widget->bCurrentIsTop ? Visual.Incoming : Visual.Outgoing);
+            ApplyLayer(TopImage, Widget->bCurrentIsTop ? Visual.Outgoing : Visual.Incoming);
             Invalidate(EInvalidateWidgetReason::Paint | EInvalidateWidgetReason::Layout);
         }
     }
 
 private:
+    void ApplyLayer(const TSharedPtr<SImage>& Image, const FRollingBannerLayerVisual& Visual)
+    {
+        Image->SetColorAndOpacity(FLinearColor(1, 1, 1, Visual.Opacity));
+        Image->SetRenderTransform(FSlateRenderTransform(
+            FScale2D(static_cast<float>(Visual.Scale.X), static_cast<float>(Visual.Scale.Y)),
+            FVector2f(Visual.Offset.X * AllottedSize.X, Visual.Offset.Y * AllottedSize.Y)));
+    }
+
+    FVector2D AllottedSize = FVector2D::ZeroVector;
     TWeakObjectPtr<URollingBannerWidget> Owner;
     TSharedPtr<SImage> BottomImage;
     TSharedPtr<SImage> TopImage;
@@ -176,6 +205,9 @@ bool URollingBannerWidget::ShowBanner(int32 BannerIndex)
     FSlateBrush& HiddenBrush = bCurrentIsTop ? BottomBrush : TopBrush;
     HiddenBrush.SetResourceObject(Banners[BannerIndex].Get());
     TargetIndex = BannerIndex;
+    ActiveTransitionEffect = TransitionEffect == ERollingBannerTransition::Random
+        ? static_cast<ERollingBannerTransition>(FMath::RandRange(0, static_cast<int32>(ERollingBannerTransition::Random) - 1))
+        : TransitionEffect;
     FadeElapsed = HoldElapsed = 0.0f;
     bTransitioning = true;
     bTransitionPaused = false;
